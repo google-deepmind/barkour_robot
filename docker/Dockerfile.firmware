@@ -1,0 +1,24 @@
+# Barkour motor-driver firmware (actuator/firmware, Pigweed + FreeRTOS, STM32H755): builds the
+# M4/M7 firmware images with the GNU Arm toolchain and runs the host unit tests with the
+# Pigweed CIPD clang toolchain, as documented in docs/firmware.md. Layered on the demo image
+# (same Bazel 7.1.2 / non-root user); the first build downloads ~1 GB of toolchains/deps and
+# takes ~30 min on 3 CPUs.
+#
+# Build (from the repository root, after building the demo image from ./Dockerfile as barkour:demo;
+# pass --build-arg BASE_IMAGE=<tag> if you tagged it differently):
+#   docker build --progress=plain -f docker/Dockerfile.firmware -t barkour:firmware .
+# Run (re-runs the 27 firmware test targets without cached results, lists the firmware
+# binaries, prints "[firmware] RESULT: PASS|FAIL"):
+#   docker run --rm --cpus=3 -e NVIDIA_VISIBLE_DEVICES=void \
+#     --name barkour_fw barkour:firmware
+ARG BASE_IMAGE=barkour:demo
+FROM ${BASE_IMAGE}
+
+WORKDIR /home/barkour/barkour_robot
+COPY --chown=barkour:barkour WORKSPACE BUILD.bazel .bazelrc LICENSE ./
+RUN bazel build --jobs=3 //actuator/firmware/... \
+    && bazel test --jobs=3 --local_test_jobs=3 //actuator/firmware/... \
+    && bazel shutdown
+
+COPY --chown=barkour:barkour docker/run_firmware_tests.sh docker/
+CMD ["bash", "/home/barkour/barkour_robot/docker/run_firmware_tests.sh"]
